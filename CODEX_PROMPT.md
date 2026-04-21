@@ -4,29 +4,31 @@ Build a complete, production-ready Next.js 15 App Router application.
 
 PROJECT: gmail-account-recovery
 HEADLINE: Automated Gmail account recovery for locked users
-WHAT: None
-WHY: None
-WHO PAYS: None
+WHAT: Automated service that handles Gmail account recovery when employees get locked out. Submits recovery forms, tracks status, and escalates to human support when needed. Integrates with your IT ticketing system.
+WHY: IT teams waste 2-4 hours per locked Gmail account doing manual recovery processes. With remote work, account lockouts happen daily and Google's support is slow. Every locked account means lost productivity.
+WHO PAYS: IT managers at 50-500 person companies using Google Workspace. Teams that can't afford dedicated IT staff but have frequent account issues. MSPs managing multiple client domains.
 NICHE: business-tools
 PRICE: $$29/mo
 
 ARCHITECTURE SPEC:
-A Next.js web app that automates Gmail account recovery by guiding users through Google's recovery process with step-by-step instructions, form pre-filling, and progress tracking. The tool provides recovery templates, backup verification methods, and success rate analytics to help users regain access to locked Gmail accounts.
+A Next.js SaaS application that automates Gmail account recovery by integrating with Google Workspace Admin APIs to detect locked accounts, automatically submitting recovery requests through Google's support channels, and providing a dashboard to track recovery status. The system uses webhooks to monitor account status and escalates to human support when automated recovery fails.
 
 PLANNED FILES:
-- app/page.tsx
 - app/dashboard/page.tsx
-- app/recovery/page.tsx
-- app/api/auth/route.ts
+- app/api/google-workspace/route.ts
+- app/api/recovery/submit/route.ts
+- app/api/recovery/status/route.ts
+- app/api/webhooks/google/route.ts
 - app/api/webhooks/lemonsqueezy/route.ts
-- components/RecoveryWizard.tsx
-- components/ProgressTracker.tsx
-- components/RecoveryTemplates.tsx
-- lib/recovery-steps.ts
+- app/settings/integrations/page.tsx
+- components/RecoveryDashboard.tsx
+- components/AccountStatusCard.tsx
+- lib/google-workspace.ts
+- lib/recovery-automation.ts
+- lib/ticketing-integrations.ts
 - lib/lemonsqueezy.ts
-- lib/auth.ts
 
-DEPENDENCIES: next, tailwindcss, next-auth, @lemonsqueezy/lemonsqueezy.js, framer-motion, react-hook-form, zod, prisma, @prisma/client, lucide-react
+DEPENDENCIES: next, tailwindcss, googleapis, @lemonsqueezy/lemonsqueezy.js, prisma, @prisma/client, next-auth, zod, lucide-react, recharts, nodemailer, axios
 
 REQUIREMENTS:
 - Next.js 15 with App Router (app/ directory)
@@ -34,17 +36,33 @@ REQUIREMENTS:
 - Tailwind CSS v4
 - shadcn/ui components (npx shadcn@latest init, then add needed components)
 - Dark theme ONLY — background #0d1117, no light mode
-- Lemon Squeezy checkout overlay for payments
+- Stripe Payment Link for payments (hosted checkout — use the URL directly as the Buy button href)
 - Landing page that converts: hero, problem, solution, pricing, FAQ
 - The actual tool/feature behind a paywall (cookie-based access after purchase)
 - Mobile responsive
 - SEO meta tags, Open Graph tags
 - /api/health endpoint that returns {"status":"ok"}
+- NO HEAVY ORMs: Do NOT use Prisma, Drizzle, TypeORM, Sequelize, or Mongoose. If the tool needs persistence, use direct SQL via `pg` (Postgres) or `better-sqlite3` (local), or just filesystem JSON. Reason: these ORMs require schema files and codegen steps that fail on Vercel when misconfigured.
+- INTERNAL FILE DISCIPLINE: Every internal import (paths starting with `@/`, `./`, or `../`) MUST refer to a file you actually create in this build. If you write `import { Card } from "@/components/ui/card"`, then `components/ui/card.tsx` MUST exist with a real `export const Card` (or `export default Card`). Before finishing, scan all internal imports and verify every target file exists. Do NOT use shadcn/ui patterns unless you create every component from scratch — easier path: write all UI inline in the page that uses it.
+- DEPENDENCY DISCIPLINE: Every package imported in any .ts, .tsx, .js, or .jsx file MUST be
+  listed in package.json dependencies (or devDependencies for build-only). Before finishing,
+  scan all source files for `import` statements and verify every external package (anything
+  not starting with `.` or `@/`) appears in package.json. Common shadcn/ui peers that MUST
+  be added if used:
+  - lucide-react, clsx, tailwind-merge, class-variance-authority
+  - react-hook-form, zod, @hookform/resolvers
+  - @radix-ui/* (for any shadcn component)
+- After running `npm run build`, if you see "Module not found: Can't resolve 'X'", add 'X'
+  to package.json dependencies and re-run npm install + npm run build until it passes.
 
 ENVIRONMENT VARIABLES (create .env.example):
-- NEXT_PUBLIC_LEMON_SQUEEZY_STORE_ID
-- NEXT_PUBLIC_LEMON_SQUEEZY_PRODUCT_ID
-- LEMON_SQUEEZY_WEBHOOK_SECRET
+- NEXT_PUBLIC_STRIPE_PAYMENT_LINK  (full URL, e.g. https://buy.stripe.com/test_XXX)
+- NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY  (pk_test_... or pk_live_...)
+- STRIPE_WEBHOOK_SECRET  (set when webhook is wired)
+
+BUY BUTTON RULE: the Buy button's href MUST be `process.env.NEXT_PUBLIC_STRIPE_PAYMENT_LINK`
+used as-is — do NOT construct URLs from a product ID, do NOT prepend any base URL,
+do NOT wrap it in an embed iframe. The link opens Stripe's hosted checkout directly.
 
 After creating all files:
 1. Run: npm install
@@ -57,23 +75,6 @@ and the tool itself. The tool should actually work and provide value.
 
 
 PREVIOUS ATTEMPT FAILED WITH:
-Codex exited 1: Reading additional input from stdin...
-OpenAI Codex v0.121.0 (research preview)
---------
-workdir: /tmp/openclaw-builds/gmail-account-recovery
-model: gpt-5.3-codex
-provider: openai
-approval: never
-sandbox: danger-full-access
-reasoning effort: none
-reasoning summaries: none
-session id: 019d94ef-c79b-70a2-b4c4-43aea6109a6b
---------
-user
-# Build Task: gmail-account-recovery
-
-Build a complete, production-ready Next.js 15 App Router application.
-
-PROJECT: gmail-account-recovery
-HEADLINE: Automated Gma
+npm run build failed:
+npm build timed out
 Please fix the above errors and regenerate.
