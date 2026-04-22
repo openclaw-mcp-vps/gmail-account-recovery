@@ -1,42 +1,43 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { ZodError } from "zod";
+import { appendWebhookLog } from "@/lib/database";
+import { processGoogleWebhookUpdate } from "@/lib/recovery-engine";
 
-import { handleGoogleWorkspaceWebhookEvent } from "@/lib/recovery-automation";
+export async function POST(request: NextRequest) {
+  const configuredSecret = process.env.GOOGLE_WEBHOOK_SECRET;
+  const incomingSecret = request.headers.get("x-google-webhook-secret");
 
-function verifyWebhookSecret(receivedSecret: string | null) {
-  if (!process.env.GOOGLE_WEBHOOK_SECRET) {
-    return true;
+  if (configuredSecret && incomingSecret !== configuredSecret) {
+    return NextResponse.json({ error: "Invalid webhook secret" }, { status: 401 });
   }
 
-  return receivedSecret === process.env.GOOGLE_WEBHOOK_SECRET;
-}
+  try {
+    const payload = await request.json();
+    const result = await processGoogleWebhookUpdate(payload);
 
-export async function POST(request: Request) {
-  const receivedSecret = request.headers.get("x-webhook-secret");
+    await appendWebhookLog(
+      "google",
+      typeof payload?.status === "string" ? payload.status : "unknown",
+      typeof payload?.recoveryId === "string" ? payload.recoveryId : "unknown",
+    );
 
-  if (!verifyWebhookSecret(receivedSecret)) {
-    return NextResponse.json({ error: "Invalid webhook secret." }, { status: 401 });
-  }
-
-  const body = (await request.json()) as {
-    message?: { data?: string };
-    [key: string]: unknown;
-  };
-
-  let payload: unknown = body;
-
-  if (body.message?.data) {
-    try {
-      const decoded = Buffer.from(body.message.data, "base64").toString("utf8");
-      payload = JSON.parse(decoded);
-    } catch {
-      payload = body;
+    return NextResponse.json({ ok: true, ...result });
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return NextResponse.json(
+        {
+          error: "Invalid webhook payload",
+          details: error.flatten(),
+        },
+        { status: 400 },
+      );
     }
+
+    return NextResponse.json(
+      {
+        error: error instanceof Error ? error.message : "Webhook processing failed",
+      },
+      { status: 500 },
+    );
   }
-
-  const result = await handleGoogleWorkspaceWebhookEvent(payload);
-
-  return NextResponse.json({
-    received: true,
-    updatedRecoveries: result.updated,
-  });
 }

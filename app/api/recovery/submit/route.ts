@@ -1,53 +1,36 @@
-import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
-import { z } from "zod";
-
-import { requirePaidApiAccess } from "@/lib/access";
-import { submitRecoveryRequest } from "@/lib/recovery-automation";
-
-const requestSchema = z.object({
-  email: z.string().trim().email(),
-  lockReason: z
-    .string()
-    .trim()
-    .min(10, "Please provide enough detail for support.")
-    .max(500),
-  priority: z.enum(["low", "medium", "high"]).default("medium"),
-});
-
-function paymentRequiredResponse() {
-  return NextResponse.json(
-    {
-      error: "Payment required. Complete checkout and unlock access first.",
-    },
-    { status: 402 }
-  );
-}
+import { NextRequest, NextResponse } from "next/server";
+import { ZodError } from "zod";
+import { readPaywallSessionFromRequest } from "@/lib/paywall";
+import { submitRecovery } from "@/lib/recovery-engine";
 
 export async function POST(request: NextRequest) {
-  const access = requirePaidApiAccess(request);
-  if (!access) {
-    return paymentRequiredResponse();
-  }
-
-  const payload = requestSchema.safeParse(await request.json());
-
-  if (!payload.success) {
+  const session = readPaywallSessionFromRequest(request);
+  if (!session) {
     return NextResponse.json(
       {
-        error: "Invalid recovery request payload.",
-        details: payload.error.flatten(),
+        error: "Access denied. Complete checkout and unlock your dashboard first.",
       },
-      { status: 400 }
+      { status: 403 },
     );
   }
 
-  const recovery = await submitRecoveryRequest({
-    email: payload.data.email,
-    requestedBy: access.email,
-    lockReason: payload.data.lockReason,
-    priority: payload.data.priority,
-  });
+  try {
+    const payload = await request.json();
+    const recovery = await submitRecovery(session.teamId, payload);
+    return NextResponse.json({ recovery });
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return NextResponse.json(
+        {
+          error: "Validation failed",
+          details: error.flatten(),
+        },
+        { status: 400 },
+      );
+    }
 
-  return NextResponse.json({ recovery });
+    const message =
+      error instanceof Error ? error.message : "Could not submit recovery";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }

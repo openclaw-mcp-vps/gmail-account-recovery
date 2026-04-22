@@ -1,210 +1,257 @@
-import Link from "next/link";
-import { ArrowRight, CheckCircle2, Clock3, LifeBuoy, ShieldAlert } from "lucide-react";
-
-import { Badge } from "@/components/ui/badge";
+import { ArrowRight, CheckCircle2, Clock3, ShieldAlert, Workflow } from "lucide-react";
+import { PaywallClaimForm } from "@/components/PaywallClaimForm";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-const faqs = [
+const faq = [
   {
-    question: "How does LockRescue detect locked Gmail users?",
+    question: "How does automation work with Google Workspace lockouts?",
     answer:
-      "LockRescue connects to Google Workspace Admin APIs and continuously checks for suspended or access-blocked users. New lockouts appear in the dashboard within minutes.",
+      "Each recovery request triggers a Google Workspace Admin API workflow that checks account state, executes allowed unlock actions, and records a tracking timeline. If Google keeps the account blocked, the case escalates automatically.",
   },
   {
-    question: "What happens when automation cannot unlock an account?",
+    question: "Do I need to migrate my existing IT ticketing workflow?",
     answer:
-      "Every failed automated attempt is escalated to your support queue with full context: user, lock reason, automation logs, and recommended next steps.",
+      "No migration required. You keep your existing queue, and this service pushes structured recovery tickets via API so your team still works in Jira, Zendesk, Freshservice, or ServiceNow.",
   },
   {
-    question: "Can MSPs manage multiple client domains?",
+    question: "How is access controlled after payment?",
     answer:
-      "Yes. MSP teams can connect each Google Workspace tenant and centralize all lockout recoveries in one operational view.",
+      "Checkout happens on Stripe hosted pages. Once payment clears, a secure server cookie unlocks your workspace dashboard. Access is scoped to your paid team session.",
   },
   {
-    question: "How quickly can we go live?",
+    question: "What happens when automation cannot recover an account?",
     answer:
-      "Most teams connect Google Workspace, test one recovery, and activate production within 30 minutes.",
+      "The engine marks the request as escalated, opens or updates an ITSM ticket, and can notify your escalation inbox so a human technician takes over with full context already captured.",
   },
 ];
 
-export default function HomePage() {
+const problems = [
+  "Manual lockout triage burns 2-4 IT hours per employee and often repeats the same checklist.",
+  "Remote teams lose productivity immediately when Gmail, Calendar, and Drive are blocked.",
+  "Google support timelines are unpredictable, leaving SMB IT managers without clear status visibility.",
+];
+
+const outcomes = [
+  {
+    title: "Submit Once",
+    description:
+      "Capture user, domain, and lockout context in one form. Automation handles API calls and status tracking.",
+  },
+  {
+    title: "Track Live Status",
+    description:
+      "See each recovery request move through verification, Google processing, resolution, or escalation in one dashboard.",
+  },
+  {
+    title: "Escalate with Context",
+    description:
+      "When automation cannot resolve a case, a ticket is opened with full request history and business impact details.",
+  },
+];
+
+export default function LandingPage() {
   return (
-    <main className="min-h-screen">
-      <section className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 pb-16 pt-12 sm:px-6 lg:px-8">
-        <header className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="rounded-lg border border-sky-500/40 bg-sky-500/20 px-2 py-1 text-xs font-semibold text-sky-200">
-              LockRescue
-            </div>
-            <Badge variant="outline">Business Tools</Badge>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/access"
-              className={cn(
-                buttonVariants({ variant: "outline", size: "sm" }),
-                "border-slate-700 text-slate-200"
-              )}
-            >
-              Unlock Dashboard
-            </Link>
-            <Link
-              href="/dashboard"
-              className={cn(buttonVariants({ size: "sm" }), "font-semibold")}
-            >
-              Open App
-            </Link>
-          </div>
-        </header>
-
-        <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
-          <div className="space-y-6">
-            <Badge variant="secondary" className="bg-sky-500/20 text-sky-200">
-              Automated Gmail account recovery for locked users
-            </Badge>
-            <h1 className="text-balance text-4xl font-semibold leading-tight tracking-tight text-slate-100 md:text-5xl">
-              Recover locked employee Gmail accounts without burning your IT day.
-            </h1>
-            <p className="max-w-2xl text-lg text-slate-300">
-              LockRescue automatically submits Google Workspace recovery actions, tracks every case,
-              and escalates unresolved incidents to human support. Teams cut 2-4 hours of manual work
-              per lockout and get employees productive faster.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3">
+    <main className="relative overflow-hidden">
+      <section className="section-glow px-4 pb-20 pt-8 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl">
+          <header className="fade-in-up frosted mb-12 rounded-2xl px-5 py-4 text-sm sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[#8b949e]">
+                Business Tools • Gmail Account Recovery Automation
+              </p>
               <a
-                href={process.env.NEXT_PUBLIC_STRIPE_PAYMENT_LINK}
-                className={cn(buttonVariants({ size: "lg" }), "text-base font-semibold")}
-                target="_blank"
-                rel="noopener noreferrer"
+                href="/dashboard"
+                className="inline-flex items-center gap-2 font-medium text-[#58a6ff] hover:underline"
               >
-                Start for $29/month
-                <ArrowRight className="ml-2 size-4" aria-hidden="true" />
+                Open Dashboard
+                <ArrowRight className="h-4 w-4" />
               </a>
-              <Link
-                href="/access"
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "lg" }),
-                  "border-slate-700 text-slate-100"
-                )}
-              >
-                I already paid
-              </Link>
+            </div>
+          </header>
+
+          <div className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-start">
+            <div className="space-y-6">
+              <p className="inline-flex items-center gap-2 rounded-full border border-[#2f3b4f] bg-[#111d2f] px-3 py-1 text-xs text-[#7eb8ff]">
+                <ShieldAlert className="h-3.5 w-3.5" />
+                Automated Gmail account recovery for locked users
+              </p>
+
+              <h1 className="max-w-3xl text-4xl font-semibold leading-tight text-[#f0f6fc] sm:text-5xl">
+                Recover locked employee Gmail accounts in minutes, not hours.
+              </h1>
+
+              <p className="max-w-2xl text-lg leading-relaxed text-[#9da7b3]">
+                This service automates Google Workspace recovery actions, tracks every
+                status change, and escalates unresolved cases into your existing IT
+                ticketing queue. Your team spends time on true exceptions instead of
+                repeating manual unlock procedures.
+              </p>
+
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href={process.env.NEXT_PUBLIC_STRIPE_PAYMENT_LINK}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={buttonVariants({ size: "lg" })}
+                >
+                  Start for $29/mo
+                </a>
+                <a
+                  href="/dashboard"
+                  className={buttonVariants({ size: "lg", variant: "outline" })}
+                >
+                  View Product Dashboard
+                </a>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-[#30363d] bg-[#0f141b] p-4">
+                  <p className="text-2xl font-semibold text-[#f0f6fc]">2-4 hrs</p>
+                  <p className="text-sm text-[#8b949e]">Saved per lockout incident</p>
+                </div>
+                <div className="rounded-xl border border-[#30363d] bg-[#0f141b] p-4">
+                  <p className="text-2xl font-semibold text-[#f0f6fc]">&lt; 20 min</p>
+                  <p className="text-sm text-[#8b949e]">Escalation SLA tracking</p>
+                </div>
+                <div className="rounded-xl border border-[#30363d] bg-[#0f141b] p-4">
+                  <p className="text-2xl font-semibold text-[#f0f6fc]">50-500</p>
+                  <p className="text-sm text-[#8b949e]">Employee teams served</p>
+                </div>
+              </div>
             </div>
 
-            <div className="grid gap-3 text-sm text-slate-300 sm:grid-cols-3">
-              <div className="rounded-lg border border-slate-800 bg-[#0f172a]/80 p-3">
-                <div className="text-2xl font-semibold text-slate-100">2-4 hrs</div>
-                <p>saved per locked account</p>
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-[#0f172a]/80 p-3">
-                <div className="text-2xl font-semibold text-slate-100">50-500</div>
-                <p>employee teams supported</p>
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-[#0f172a]/80 p-3">
-                <div className="text-2xl font-semibold text-slate-100">Daily</div>
-                <p>lockout coverage for remote orgs</p>
-              </div>
-            </div>
+            <PaywallClaimForm />
           </div>
-
-          <Card className="border-slate-800 bg-[#111827]/75">
-            <CardHeader>
-              <CardTitle className="text-slate-100">What You Get</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-slate-300">
-              <div className="flex items-start gap-3">
-                <Clock3 className="mt-0.5 size-4 text-sky-300" aria-hidden="true" />
-                <p>Immediate lockout detection from Google Workspace Admin signals.</p>
-              </div>
-              <div className="flex items-start gap-3">
-                <CheckCircle2 className="mt-0.5 size-4 text-emerald-300" aria-hidden="true" />
-                <p>Automated recovery actions and case tracking for each affected employee.</p>
-              </div>
-              <div className="flex items-start gap-3">
-                <LifeBuoy className="mt-0.5 size-4 text-amber-300" aria-hidden="true" />
-                <p>Escalation handoff to IT ticketing workflows when automation fails.</p>
-              </div>
-              <div className="flex items-start gap-3">
-                <ShieldAlert className="mt-0.5 size-4 text-rose-300" aria-hidden="true" />
-                <p>Audit trail for compliance, root-cause analysis, and repeat issue prevention.</p>
-              </div>
-            </CardContent>
-          </Card>
         </div>
       </section>
 
-      <section className="border-y border-slate-800 bg-[#0b1322]/80 py-16">
-        <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 sm:px-6 lg:grid-cols-3 lg:px-8">
-          <Card className="border-slate-800 bg-[#111827]/70">
-            <CardHeader>
-              <CardTitle className="text-slate-100">The Problem</CardTitle>
-            </CardHeader>
-            <CardContent className="text-slate-300">
-              Gmail lockouts break communication instantly. Small IT teams lose half a day to manual
-              recovery forms, repeated status checks, and follow-up tickets.
-            </CardContent>
-          </Card>
-
-          <Card className="border-slate-800 bg-[#111827]/70">
-            <CardHeader>
-              <CardTitle className="text-slate-100">The Solution</CardTitle>
-            </CardHeader>
-            <CardContent className="text-slate-300">
-              LockRescue runs a consistent playbook every time: detect lockout, attempt automated unlock,
-              submit recovery requests, then escalate with complete context if still unresolved.
-            </CardContent>
-          </Card>
-
-          <Card className="border-slate-800 bg-[#111827]/70">
-            <CardHeader>
-              <CardTitle className="text-slate-100">Who Pays</CardTitle>
-            </CardHeader>
-            <CardContent className="text-slate-300">
-              IT managers and MSP operators at 50-500 person companies that use Google Workspace but do
-              not have the headcount for manual lockout operations.
-            </CardContent>
-          </Card>
+      <section className="px-4 pb-16 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl">
+          <div className="mb-8 flex items-center gap-3">
+            <Clock3 className="h-5 w-5 text-[#f85149]" />
+            <h2 className="text-2xl font-semibold text-[#f0f6fc]">The Problem</h2>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            {problems.map((item) => (
+              <article
+                key={item}
+                className="tilt-card rounded-2xl border border-[#30363d] bg-[#11161d] p-5"
+              >
+                <p className="text-sm leading-relaxed text-[#9da7b3]">{item}</p>
+              </article>
+            ))}
+          </div>
         </div>
       </section>
 
-      <section className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr]">
-          <Card className="border-sky-500/40 bg-sky-500/10">
-            <CardHeader>
-              <CardTitle className="text-3xl text-slate-100">$29/mo</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 text-slate-200">
-              <p>
-                One flat subscription for automated lockout recovery, status dashboard, and escalation
-                orchestration.
-              </p>
+      <section className="px-4 pb-16 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl">
+          <div className="mb-8 flex items-center gap-3">
+            <Workflow className="h-5 w-5 text-[#58a6ff]" />
+            <h2 className="text-2xl font-semibold text-[#f0f6fc]">How It Works</h2>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            {outcomes.map((outcome) => (
+              <article
+                key={outcome.title}
+                className="rounded-2xl border border-[#30363d] bg-[#11161d] p-5"
+              >
+                <h3 className="text-lg font-semibold text-[#f0f6fc]">{outcome.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#9da7b3]">
+                  {outcome.description}
+                </p>
+              </article>
+            ))}
+          </div>
+
+          <div className="mt-8 rounded-2xl border border-[#2f3f5f] bg-[#0f1d33] p-6">
+            <h3 className="text-lg font-semibold text-[#f0f6fc]">
+              Built for IT managers and MSPs running lean teams
+            </h3>
+            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+              <li className="flex items-start gap-2 text-sm text-[#b8d4ff]">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#58a6ff]" />
+                Google Workspace Admin API integration for automated account actions.
+              </li>
+              <li className="flex items-start gap-2 text-sm text-[#b8d4ff]">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#58a6ff]" />
+                Webhook-driven updates from Google and payment providers.
+              </li>
+              <li className="flex items-start gap-2 text-sm text-[#b8d4ff]">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#58a6ff]" />
+                Ticketing API integration to keep your existing operations workflow.
+              </li>
+              <li className="flex items-start gap-2 text-sm text-[#b8d4ff]">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#58a6ff]" />
+                Escalation routing when automation hits policy or verification limits.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section className="px-4 pb-16 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl rounded-3xl border border-[#30363d] bg-[#11161d] p-8">
+          <h2 className="text-3xl font-semibold text-[#f0f6fc]">Simple Pricing</h2>
+          <p className="mt-2 max-w-2xl text-[#9da7b3]">
+            Designed for teams that need reliable recovery automation without hiring
+            dedicated identity specialists.
+          </p>
+
+          <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.9fr]">
+            <div className="rounded-2xl border border-[#2f3f5f] bg-[#0f1d33] p-6">
+              <p className="text-sm text-[#7eb8ff]">Starter Automation Plan</p>
+              <p className="mt-2 text-4xl font-semibold text-[#f0f6fc]">$29/mo</p>
+              <ul className="mt-4 space-y-2 text-sm text-[#b8d4ff]">
+                <li>Unlimited recovery submissions for one Google Workspace domain</li>
+                <li>Live dashboard with status timeline and throughput analytics</li>
+                <li>Automatic ticket creation for escalated recoveries</li>
+                <li>Email escalation notifications for critical lockouts</li>
+              </ul>
               <a
                 href={process.env.NEXT_PUBLIC_STRIPE_PAYMENT_LINK}
-                className={cn(buttonVariants({ size: "lg" }), "w-full text-base font-semibold")}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noreferrer"
+                className={cn(buttonVariants({ size: "lg" }), "mt-6 inline-flex")}
               >
-                Buy LockRescue
+                Buy With Stripe Hosted Checkout
               </a>
-              <p className="text-sm text-slate-300">
-                Hosted Stripe checkout. After payment, return here and unlock your dashboard using the
-                same purchase email.
-              </p>
-            </CardContent>
-          </Card>
+            </div>
 
-          <div className="space-y-4">
-            <h2 className="text-2xl font-semibold text-slate-100">Frequently Asked Questions</h2>
-            {faqs.map((faq) => (
-              <Card key={faq.question} className="border-slate-800 bg-[#111827]/70">
-                <CardHeader>
-                  <CardTitle className="text-base text-slate-100">{faq.question}</CardTitle>
-                </CardHeader>
-                <CardContent className="text-slate-300">{faq.answer}</CardContent>
-              </Card>
+            <div className="rounded-2xl border border-[#30363d] bg-[#0d1117] p-6">
+              <h3 className="text-lg font-semibold text-[#f0f6fc]">Best For</h3>
+              <p className="mt-2 text-sm text-[#9da7b3]">
+                IT managers at 50-500 person organizations, distributed teams with
+                daily lockouts, and MSPs managing multiple client domains.
+              </p>
+
+              <h3 className="mt-6 text-lg font-semibold text-[#f0f6fc]">ROI Snapshot</h3>
+              <p className="mt-2 text-sm text-[#9da7b3]">
+                Recovering two lockouts per month manually can consume 4-8 IT hours.
+                Automating even half of those incidents typically pays for itself in the
+                first week.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="px-4 pb-20 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl">
+          <h2 className="text-2xl font-semibold text-[#f0f6fc]">FAQ</h2>
+          <div className="mt-6 space-y-3">
+            {faq.map((item) => (
+              <details
+                key={item.question}
+                className="group rounded-xl border border-[#30363d] bg-[#11161d] p-4"
+              >
+                <summary className="cursor-pointer list-none font-medium text-[#f0f6fc]">
+                  {item.question}
+                </summary>
+                <p className="mt-2 text-sm leading-relaxed text-[#9da7b3]">{item.answer}</p>
+              </details>
             ))}
           </div>
         </div>

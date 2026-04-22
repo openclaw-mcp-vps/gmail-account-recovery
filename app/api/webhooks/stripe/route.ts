@@ -1,119 +1,127 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { appendWebhookLog, createId, upsertPurchaseRecord } from "@/lib/database";
 
-import { NextResponse } from "next/server";
+function parseStripeSignatureHeader(header: string): {
+  timestamp: string | null;
+  signatures: string[];
+} {
+  const parts = header.split(",").map((entry) => entry.trim());
+  const timestamp = parts.find((part) => part.startsWith("t="))?.slice(2) ?? null;
+  const signatures = parts
+    .filter((part) => part.startsWith("v1="))
+    .map((part) => part.slice(3));
+  return { timestamp, signatures };
+}
 
-import { upsertEntitlement } from "@/lib/entitlements";
+function secureEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  return timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
+}
 
-type StripeEvent = {
-  id: string;
-  type: string;
-  data?: {
-    object?: Record<string, unknown>;
-  };
-};
+function verifyStripeSignature(rawBody: string, signatureHeader: string | null): boolean {
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!webhookSecret) {
+    return true;
+  }
 
-function verifyStripeSignature(rawBody: string, signatureHeader: string, secret: string) {
-  const elements = signatureHeader.split(",").map((entry) => entry.trim());
-  const timestamp = elements.find((entry) => entry.startsWith("t="))?.slice(2);
-  const signatures = elements
-    .filter((entry) => entry.startsWith("v1="))
-    .map((entry) => entry.slice(3));
+  if (!signatureHeader) {
+    return false;
+  }
 
+  const { timestamp, signatures } = parseStripeSignatureHeader(signatureHeader);
   if (!timestamp || signatures.length === 0) {
     return false;
   }
 
   const signedPayload = `${timestamp}.${rawBody}`;
-  const expected = createHmac("sha256", secret).update(signedPayload).digest("hex");
+  const expectedSignature = createHmac("sha256", webhookSecret)
+    .update(signedPayload, "utf8")
+    .digest("hex");
 
-  return signatures.some((candidate) => {
-    const expectedBuffer = Buffer.from(expected, "utf8");
-    const candidateBuffer = Buffer.from(candidate, "utf8");
-
-    if (expectedBuffer.length !== candidateBuffer.length) {
-      return false;
-    }
-
-    return timingSafeEqual(expectedBuffer, candidateBuffer);
-  });
+  return signatures.some((candidate) => secureEqualHex(expectedSignature, candidate));
 }
 
-function extractEmail(object?: Record<string, unknown>) {
-  if (!object) {
-    return null;
-  }
-
-  const customerDetails = object.customer_details as
-    | { email?: string }
-    | undefined;
-
-  const metadata = object.metadata as Record<string, string> | undefined;
-
-  return (
-    customerDetails?.email?.toLowerCase() ??
-    (object.customer_email as string | undefined)?.toLowerCase() ??
-    metadata?.email?.toLowerCase() ??
-    null
-  );
-}
-
-function isActivationEvent(type: string) {
-  return (
-    type === "checkout.session.completed" ||
-    type === "invoice.payment_succeeded" ||
-    type === "customer.subscription.created" ||
-    type === "customer.subscription.updated"
-  );
-}
-
-function isRevocationEvent(type: string) {
-  return (
-    type === "customer.subscription.deleted" ||
-    type === "charge.refunded" ||
-    type === "charge.dispute.created"
-  );
-}
-
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const rawBody = await request.text();
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-  const signatureHeader = request.headers.get("stripe-signature");
+  const signature = request.headers.get("stripe-signature");
 
-  if (webhookSecret) {
-    if (!signatureHeader || !verifyStripeSignature(rawBody, signatureHeader, webhookSecret)) {
-      return NextResponse.json({ error: "Invalid Stripe signature." }, { status: 401 });
+  if (!verifyStripeSignature(rawBody, signature)) {
+    return NextResponse.json({ error: "Invalid Stripe signature" }, { status: 401 });
+  }
+
+  try {
+    const payload = JSON.parse(rawBody) as {
+      id?: string;
+      type?: string;
+      data?: {
+        object?: {
+          id?: string;
+          status?: string;
+          currency?: string;
+          amount_total?: number;
+          customer_email?: string;
+          customer_details?: {
+            email?: string;
+          };
+          metadata?: Record<string, string | undefined>;
+          created?: number;
+        };
+      };
+    };
+
+    const eventId = payload.id ?? createId("stripe_event");
+    const eventType = payload.type ?? "unknown";
+
+    await appendWebhookLog("stripe", eventType, eventId);
+
+    if (eventType === "checkout.session.completed") {
+      const obj = payload.data?.object;
+      const email = obj?.customer_email ?? obj?.customer_details?.email;
+      if (email) {
+        await upsertPurchaseRecord({
+          id: createId("purchase"),
+          provider: "stripe",
+          email: email.toLowerCase(),
+          teamId: obj?.metadata?.team_id ?? createId("team"),
+          status: "paid",
+          amountCents: Number(obj?.amount_total ?? 0),
+          currency: (obj?.currency ?? "usd").toUpperCase(),
+          purchasedAt: obj?.created
+            ? new Date(obj.created * 1000).toISOString()
+            : new Date().toISOString(),
+          sourceReference: `stripe:${obj?.id ?? eventId}`,
+        });
+      }
     }
+
+    if (eventType === "charge.refunded") {
+      const obj = payload.data?.object;
+      const email = obj?.customer_email ?? obj?.customer_details?.email;
+      if (email) {
+        await upsertPurchaseRecord({
+          id: createId("purchase"),
+          provider: "stripe",
+          email: email.toLowerCase(),
+          teamId: obj?.metadata?.team_id ?? createId("team"),
+          status: "refunded",
+          amountCents: Number(obj?.amount_total ?? 0),
+          currency: (obj?.currency ?? "usd").toUpperCase(),
+          purchasedAt: new Date().toISOString(),
+          sourceReference: `stripe:${obj?.id ?? eventId}`,
+        });
+      }
+    }
+
+    return NextResponse.json({ received: true });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: error instanceof Error ? error.message : "Invalid Stripe webhook body",
+      },
+      { status: 400 },
+    );
   }
-
-  const event = JSON.parse(rawBody) as StripeEvent;
-  const object = event.data?.object;
-  const email = extractEmail(object);
-
-  if (!email) {
-    return NextResponse.json({ received: true, ignored: true });
-  }
-
-  if (isActivationEvent(event.type)) {
-    await upsertEntitlement({
-      email,
-      source: "stripe",
-      status: "active",
-      purchasedAt: new Date().toISOString(),
-      customerId: (object?.customer as string | undefined) ?? undefined,
-      lastEventId: event.id,
-    });
-  }
-
-  if (isRevocationEvent(event.type)) {
-    await upsertEntitlement({
-      email,
-      source: "stripe",
-      status: "revoked",
-      purchasedAt: new Date().toISOString(),
-      customerId: (object?.customer as string | undefined) ?? undefined,
-      lastEventId: event.id,
-    });
-  }
-
-  return NextResponse.json({ received: true });
 }

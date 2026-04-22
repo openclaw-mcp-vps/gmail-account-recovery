@@ -1,79 +1,153 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { NextRequest, NextResponse } from "next/server";
 
-export const ACCESS_COOKIE_NAME = "gar_access";
-export const ACCESS_COOKIE_TTL_SECONDS = 60 * 60 * 24 * 30;
+export const PAYWALL_COOKIE_NAME = "gar_access";
+export const TEAM_COOKIE_NAME = "gar_team";
+const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
-interface AccessTokenPayload {
+export interface PaywallSession {
   email: string;
-  issuedAt: string;
+  teamId: string;
+  paidAt: string;
+  expiresAt: number;
 }
 
-function getSigningSecret() {
+interface CookieReader {
+  get(name: string): { value: string } | undefined;
+}
+
+function secret(): string {
   return (
-    process.env.PAYWALL_SIGNING_SECRET ??
-    process.env.STRIPE_WEBHOOK_SECRET ??
-    "local-dev-signing-secret"
+    process.env.PAYWALL_COOKIE_SECRET ??
+    process.env.NEXTAUTH_SECRET ??
+    "development-only-change-this-secret"
   );
 }
 
-function signPayload(payload: string) {
-  return createHmac("sha256", getSigningSecret()).update(payload).digest("hex");
+function sign(base64Payload: string): string {
+  return createHmac("sha256", secret())
+    .update(base64Payload)
+    .digest("base64url");
 }
 
-function equalSignatures(expected: string, candidate: string) {
-  const expectedBuffer = Buffer.from(expected, "utf8");
-  const candidateBuffer = Buffer.from(candidate, "utf8");
+export function createPaywallToken(payload: PaywallSession): string {
+  const encodedPayload = Buffer.from(JSON.stringify(payload), "utf8").toString(
+    "base64url",
+  );
+  const signature = sign(encodedPayload);
+  return `${encodedPayload}.${signature}`;
+}
 
-  if (expectedBuffer.length !== candidateBuffer.length) {
-    return false;
+export function verifyPaywallToken(token: string): PaywallSession | null {
+  const [encodedPayload, providedSignature] = token.split(".");
+  if (!encodedPayload || !providedSignature) {
+    return null;
   }
 
-  return timingSafeEqual(expectedBuffer, candidateBuffer);
+  const expectedSignature = sign(encodedPayload);
+  if (providedSignature.length !== expectedSignature.length) {
+    return null;
+  }
+  const validSignature = timingSafeEqual(
+    Buffer.from(providedSignature),
+    Buffer.from(expectedSignature),
+  );
+
+  if (!validSignature) {
+    return null;
+  }
+
+  try {
+    const payload = JSON.parse(
+      Buffer.from(encodedPayload, "base64url").toString("utf8"),
+    ) as PaywallSession;
+
+    if (!payload.email || !payload.teamId || !payload.expiresAt) {
+      return null;
+    }
+
+    if (Date.now() > payload.expiresAt) {
+      return null;
+    }
+
+    return payload;
+  } catch {
+    return null;
+  }
 }
 
-export function createAccessToken(email: string) {
-  const normalizedEmail = email.trim().toLowerCase();
-  const issuedAt = Date.now().toString();
-  const emailPart = Buffer.from(normalizedEmail, "utf8").toString("base64url");
-  const payload = `${emailPart}.${issuedAt}`;
-  const signature = signPayload(payload);
-
-  return `${payload}.${signature}`;
+function readPaywallToken(reader: CookieReader): string | null {
+  return reader.get(PAYWALL_COOKIE_NAME)?.value ?? null;
 }
 
-export function verifyAccessToken(token?: string | null): AccessTokenPayload | null {
+export function readPaywallSessionFromCookies(
+  reader: CookieReader,
+): PaywallSession | null {
+  const token = readPaywallToken(reader);
   if (!token) {
     return null;
   }
+  return verifyPaywallToken(token);
+}
 
-  const [emailPart, issuedAt, signature] = token.split(".");
-  if (!emailPart || !issuedAt || !signature) {
-    return null;
-  }
+export function readPaywallSessionFromRequest(
+  request: NextRequest,
+): PaywallSession | null {
+  return readPaywallSessionFromCookies(request.cookies);
+}
 
-  const payload = `${emailPart}.${issuedAt}`;
-  const expectedSignature = signPayload(payload);
-
-  if (!equalSignatures(expectedSignature, signature)) {
-    return null;
-  }
-
-  const issuedAtMillis = Number(issuedAt);
-  if (!Number.isFinite(issuedAtMillis)) {
-    return null;
-  }
-
-  if (Date.now() - issuedAtMillis > ACCESS_COOKIE_TTL_SECONDS * 1000) {
-    return null;
-  }
-
-  const email = Buffer.from(emailPart, "base64url").toString("utf8");
-  if (!email.includes("@")) {
-    return null;
-  }
-
+export function buildNewPaywallSession(
+  email: string,
+  teamId: string,
+  now = new Date(),
+): PaywallSession {
   return {
     email,
-    issuedAt: new Date(issuedAtMillis).toISOString(),
+    teamId,
+    paidAt: now.toISOString(),
+    expiresAt: now.getTime() + COOKIE_MAX_AGE_SECONDS * 1000,
   };
+}
+
+export function attachPaywallCookies(
+  response: NextResponse,
+  session: PaywallSession,
+): NextResponse {
+  const secure = process.env.NODE_ENV === "production";
+  response.cookies.set(PAYWALL_COOKIE_NAME, createPaywallToken(session), {
+    httpOnly: true,
+    secure,
+    sameSite: "lax",
+    maxAge: COOKIE_MAX_AGE_SECONDS,
+    path: "/",
+  });
+
+  response.cookies.set(TEAM_COOKIE_NAME, session.teamId, {
+    httpOnly: true,
+    secure,
+    sameSite: "lax",
+    maxAge: COOKIE_MAX_AGE_SECONDS,
+    path: "/",
+  });
+
+  return response;
+}
+
+export function clearPaywallCookies(response: NextResponse): NextResponse {
+  const secure = process.env.NODE_ENV === "production";
+  response.cookies.set(PAYWALL_COOKIE_NAME, "", {
+    httpOnly: true,
+    secure,
+    sameSite: "lax",
+    maxAge: 0,
+    path: "/",
+  });
+  response.cookies.set(TEAM_COOKIE_NAME, "", {
+    httpOnly: true,
+    secure,
+    sameSite: "lax",
+    maxAge: 0,
+    path: "/",
+  });
+  return response;
 }
